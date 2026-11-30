@@ -212,36 +212,49 @@ export default function InsumosLaboresReport({ rias, insumos, labores, campanias
     return Array.from(map.values()).sort((a, b) => b.costo - a.costo);
   }, [labores, laborSeleccionada, riaIdsFiltrados, riaInfoMap]);
 
-  const totalInsumos = insumosPorProducto.reduce((acc, i) => acc + i.costoTotal, 0);
-  const totalLabores = laboresPorTipo.reduce((acc, l) => acc + l.costoTotal, 0);
+  // Cuando hay un insumo/labor puntual elegido (desde el selector de arriba),
+  // la tabla/gráfico/KPIs principales muestran solo ese — no todo el listado.
+  // insumosPorProducto/laboresPorTipo (completos) siguen alimentando las
+  // opciones del <select>, así no se pierden las demás al elegir una.
+  const insumosPorProductoVisible = useMemo(
+    () => productoSeleccionado ? insumosPorProducto.filter((i) => i.id === productoSeleccionado) : insumosPorProducto,
+    [insumosPorProducto, productoSeleccionado],
+  );
+  const laboresPorTipoVisible = useMemo(
+    () => laborSeleccionada ? laboresPorTipo.filter((l) => l.nombre === laborSeleccionada) : laboresPorTipo,
+    [laboresPorTipo, laborSeleccionada],
+  );
 
-  const chartInsumos = insumosPorProducto.slice(0, 10).map((i) => ({
+  const totalInsumos = insumosPorProductoVisible.reduce((acc, i) => acc + i.costoTotal, 0);
+  const totalLabores = laboresPorTipoVisible.reduce((acc, l) => acc + l.costoTotal, 0);
+
+  const chartInsumos = insumosPorProductoVisible.slice(0, 10).map((i) => ({
     name: i.nombre,
     fullName: i.nombre,
     Costo: i.costoTotal,
   }));
 
-  const chartLabores = laboresPorTipo.slice(0, 10).map((l) => ({
+  const chartLabores = laboresPorTipoVisible.slice(0, 10).map((l) => ({
     name: l.nombre,
     fullName: l.nombre,
     Costo: l.costoTotal,
   }));
 
-  const exportDataInsumos = useMemo(() => insumosPorProducto.map((i) => ({
+  const exportDataInsumos = useMemo(() => insumosPorProductoVisible.map((i) => ({
     nombre: i.nombre,
     categoria: i.categoria,
     unidad: i.unidad,
     cantidadTotal: i.cantidadTotal,
     costoTotal: i.costoTotal,
     usos: i.usos,
-  })), [insumosPorProducto]);
+  })), [insumosPorProductoVisible]);
 
-  const exportDataLabores = useMemo(() => laboresPorTipo.map((l) => ({
+  const exportDataLabores = useMemo(() => laboresPorTipoVisible.map((l) => ({
     nombre: l.nombre,
     hectareasTotal: l.hectareasTotal,
     costoTotal: l.costoTotal,
     usos: l.usos,
-  })), [laboresPorTipo]);
+  })), [laboresPorTipoVisible]);
 
   const exportColumnsInsumos: ExportColumn[] = [
     { header: 'Producto', key: 'nombre', width: 24 },
@@ -277,7 +290,7 @@ export default function InsumosLaboresReport({ rias, insumos, labores, campanias
     { header: 'Usos', key: 'usos', width: 8, align: 'right' },
   ];
 
-  const isEmpty = tab === 'insumos' ? insumosPorProducto.length === 0 : laboresPorTipo.length === 0;
+  const isEmpty = tab === 'insumos' ? insumosPorProductoVisible.length === 0 : laboresPorTipoVisible.length === 0;
 
   return (
     <div className="space-y-5">
@@ -387,14 +400,14 @@ export default function InsumosLaboresReport({ rias, insumos, labores, campanias
         {tab === 'insumos' ? (
           <>
             <KpiCard label="Costo total insumos" value={formatMoney(totalInsumos)} color="bg-amber-400" />
-            <KpiCard label="Productos distintos" value={insumosPorProducto.length.toString()} color="bg-[#006836]" />
-            <KpiCard label="Usos registrados" value={insumos.filter((i) => riaIdsFiltrados.has(i.remito_id)).length.toString()} color="bg-blue-400" />
+            <KpiCard label="Productos distintos" value={insumosPorProductoVisible.length.toString()} color="bg-[#006836]" />
+            <KpiCard label="Usos registrados" value={insumos.filter((i) => riaIdsFiltrados.has(i.remito_id) && (!productoSeleccionado || (i.producto?.id ?? 'sin-producto') === productoSeleccionado)).length.toString()} color="bg-blue-400" />
           </>
         ) : (
           <>
             <KpiCard label="Costo total labores" value={formatMoney(totalLabores)} color="bg-orange-400" />
-            <KpiCard label="Tipos de labor" value={laboresPorTipo.length.toString()} color="bg-[#006836]" />
-            <KpiCard label="Usos registrados" value={labores.filter((l) => riaIdsFiltrados.has(l.remito_id)).length.toString()} color="bg-blue-400" />
+            <KpiCard label="Tipos de labor" value={laboresPorTipoVisible.length.toString()} color="bg-[#006836]" />
+            <KpiCard label="Usos registrados" value={labores.filter((l) => riaIdsFiltrados.has(l.remito_id) && (!laborSeleccionada || (l.tipo_labor_nombre ?? l.descripcion ?? 'Sin tipo') === laborSeleccionada)).length.toString()} color="bg-blue-400" />
           </>
         )}
       </div>
@@ -464,26 +477,32 @@ export default function InsumosLaboresReport({ rias, insumos, labores, campanias
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
                   {tab === 'insumos'
-                    ? insumosPorProducto.map((i, idx) => (
+                    ? insumosPorProductoVisible.map((i, idx) => (
                         <tr
                           key={idx}
-                          onClick={() => setProductoSeleccionado(i.id)}
-                          className={cn('cursor-pointer transition-colors', i.id === productoSeleccionado ? 'bg-[#006836]/5' : 'hover:bg-zinc-50')}
+                          onClick={() => setProductoSeleccionado(i.id === productoSeleccionado ? '' : i.id)}
+                          className={cn(
+                            'cursor-pointer transition-colors',
+                            i.id === productoSeleccionado ? 'bg-emerald-50 ring-1 ring-inset ring-[#006836]/40' : 'hover:bg-zinc-50',
+                          )}
                         >
-                          <td className="px-4 py-3 font-medium text-zinc-800">{i.nombre}</td>
+                          <td className={cn('px-4 py-3 font-medium', i.id === productoSeleccionado ? 'text-[#006836] font-semibold' : 'text-zinc-800')}>{i.nombre}</td>
                           <td className="px-4 py-3 text-zinc-500 text-xs capitalize">{i.categoria || '—'}</td>
                           <td className="px-4 py-3 text-right text-zinc-700">{qty.format(i.cantidadTotal)} {i.unidad}</td>
                           <td className="px-4 py-3 text-right font-semibold text-zinc-900">{formatMoney(i.costoTotal)}</td>
                           <td className="px-4 py-3 text-right text-zinc-400">{i.usos}</td>
                         </tr>
                       ))
-                    : laboresPorTipo.map((l, idx) => (
+                    : laboresPorTipoVisible.map((l, idx) => (
                         <tr
                           key={idx}
-                          onClick={() => setLaborSeleccionada(l.nombre)}
-                          className={cn('cursor-pointer transition-colors', l.nombre === laborSeleccionada ? 'bg-[#006836]/5' : 'hover:bg-zinc-50')}
+                          onClick={() => setLaborSeleccionada(l.nombre === laborSeleccionada ? '' : l.nombre)}
+                          className={cn(
+                            'cursor-pointer transition-colors',
+                            l.nombre === laborSeleccionada ? 'bg-emerald-50 ring-1 ring-inset ring-[#006836]/40' : 'hover:bg-zinc-50',
+                          )}
                         >
-                          <td className="px-4 py-3 font-medium text-zinc-800">{l.nombre}</td>
+                          <td className={cn('px-4 py-3 font-medium', l.nombre === laborSeleccionada ? 'text-[#006836] font-semibold' : 'text-zinc-800')}>{l.nombre}</td>
                           <td className="px-4 py-3 text-right text-zinc-700">{qty.format(l.hectareasTotal)} ha</td>
                           <td className="px-4 py-3 text-right font-semibold text-zinc-900">{formatMoney(l.costoTotal)}</td>
                           <td className="px-4 py-3 text-right text-zinc-400">{l.usos}</td>
