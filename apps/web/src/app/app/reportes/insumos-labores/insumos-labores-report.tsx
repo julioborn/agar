@@ -11,6 +11,7 @@ import ExportButtons, { ExportColumn } from '@/components/export-buttons';
 
 interface RiaInfo {
   id: string;
+  fecha: string;
   lote_id: string;
   superficie_afectada: number | null;
   cultivo_descripcion: string | null;
@@ -96,12 +97,18 @@ export default function InsumosLaboresReport({ rias, insumos, labores, campanias
     );
   }
   const [campaniaFiltro, setCampaniaFiltro] = useState('');
+  const [fechaDesde, setFechaDesde] = useState('');
+  const [fechaHasta, setFechaHasta] = useState('');
 
-  // IDs de RIAs filtrados por campaña
+  // IDs de RIAs filtrados por campaña + rango de fechas
   const riaIdsFiltrados = useMemo(() => {
-    if (!campaniaFiltro) return new Set(rias.map((r) => r.id));
-    return new Set(rias.filter((r) => r.campania_id === campaniaFiltro).map((r) => r.id));
-  }, [rias, campaniaFiltro]);
+    return new Set(rias.filter((r) => {
+      if (campaniaFiltro && r.campania_id !== campaniaFiltro) return false;
+      if (fechaDesde && r.fecha < fechaDesde) return false;
+      if (fechaHasta && r.fecha > fechaHasta) return false;
+      return true;
+    }).map((r) => r.id));
+  }, [rias, campaniaFiltro, fechaDesde, fechaHasta]);
 
   const riaInfoMap = useMemo(() => new Map(rias.map((r) => [r.id, r])), [rias]);
 
@@ -274,11 +281,11 @@ export default function InsumosLaboresReport({ rias, insumos, labores, campanias
 
   return (
     <div className="space-y-5">
-      {/* Filtro + Tabs */}
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Filtros + Tabs */}
+      <div className="flex flex-wrap items-end gap-3">
         {campanias.length > 0 && (
-          <div className="flex items-center gap-2">
-            <label className="text-sm font-medium text-zinc-600">Campaña:</label>
+          <div>
+            <label className="block text-xs font-medium text-zinc-500 mb-1">Campaña</label>
             <select
               value={campaniaFiltro}
               onChange={(e) => setCampaniaFiltro(e.target.value)}
@@ -289,6 +296,65 @@ export default function InsumosLaboresReport({ rias, insumos, labores, campanias
             </select>
           </div>
         )}
+        <div>
+          <label className="block text-xs font-medium text-zinc-500 mb-1">Desde</label>
+          <input
+            type="date"
+            value={fechaDesde}
+            onChange={(e) => setFechaDesde(e.target.value)}
+            className="text-sm border border-zinc-200 rounded-lg px-3 py-1.5 bg-white"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-zinc-500 mb-1">Hasta</label>
+          <input
+            type="date"
+            value={fechaHasta}
+            onChange={(e) => setFechaHasta(e.target.value)}
+            className="text-sm border border-zinc-200 rounded-lg px-3 py-1.5 bg-white"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-zinc-500 mb-1">
+            {tab === 'insumos' ? 'Insumo' : 'Labor'}
+          </label>
+          <div className="flex items-center gap-1.5">
+            {tab === 'insumos' ? (
+              <select
+                value={productoSeleccionado}
+                onChange={(e) => setProductoSeleccionado(e.target.value)}
+                className="text-sm border border-zinc-200 rounded-lg px-3 py-1.5 bg-white"
+              >
+                <option value="">Todos</option>
+                {insumosPorProducto.map((i) => (
+                  <option key={i.id} value={i.id}>{i.nombre}</option>
+                ))}
+              </select>
+            ) : (
+              <select
+                value={laborSeleccionada}
+                onChange={(e) => setLaborSeleccionada(e.target.value)}
+                className="text-sm border border-zinc-200 rounded-lg px-3 py-1.5 bg-white"
+              >
+                <option value="">Todas</option>
+                {laboresPorTipo.map((l) => (
+                  <option key={l.nombre} value={l.nombre}>{l.nombre}</option>
+                ))}
+              </select>
+            )}
+            {(tab === 'insumos' ? productoSeleccionado : laborSeleccionada) && (
+              <button
+                onClick={() => (tab === 'insumos' ? setProductoSeleccionado('') : setLaborSeleccionada(''))}
+                className="p-1.5 text-zinc-400 hover:text-red-500 transition-colors"
+                title="Limpiar selección"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
         <div className="flex items-center gap-2 ml-auto">
           <ExportButtons
             data={tab === 'insumos' ? exportDataInsumos : exportDataLabores}
@@ -447,43 +513,14 @@ export default function InsumosLaboresReport({ rias, insumos, labores, campanias
         </>
       )}
 
-      {/* Drill-down: lotes donde se usó un insumo/labor puntual */}
+      {/* Drill-down: lotes donde se usó un insumo/labor puntual (elegido arriba, en Filtros) */}
       <div className="bg-white rounded-2xl border border-zinc-100 overflow-hidden shadow-sm">
-        <div className="px-5 py-3 border-b border-zinc-100 bg-zinc-50 flex flex-wrap items-center gap-3">
-          <p className="text-xs font-semibold text-zinc-500 uppercase tracking-wide shrink-0">
-            {tab === 'insumos' ? 'Lotes donde se usó un insumo' : 'Lotes donde se usó una labor'}
+        <div className="px-5 py-3 border-b border-zinc-100 bg-zinc-50">
+          <p className="text-xs font-semibold text-zinc-500 uppercase tracking-wide">
+            {tab === 'insumos'
+              ? (productoSeleccionado ? `Lotes donde se usó: ${insumosPorProducto.find((i) => i.id === productoSeleccionado)?.nombre ?? ''}` : 'Lotes donde se usó un insumo')
+              : (laborSeleccionada ? `Lotes donde se hizo: ${laborSeleccionada}` : 'Lotes donde se usó una labor')}
           </p>
-          {tab === 'insumos' ? (
-            <select
-              value={productoSeleccionado}
-              onChange={(e) => setProductoSeleccionado(e.target.value)}
-              className="text-sm border border-zinc-200 rounded-lg px-3 py-1.5 bg-white ml-auto"
-            >
-              <option value="">Seleccioná un insumo...</option>
-              {insumosPorProducto.map((i) => (
-                <option key={i.id} value={i.id}>{i.nombre}</option>
-              ))}
-            </select>
-          ) : (
-            <select
-              value={laborSeleccionada}
-              onChange={(e) => setLaborSeleccionada(e.target.value)}
-              className="text-sm border border-zinc-200 rounded-lg px-3 py-1.5 bg-white ml-auto"
-            >
-              <option value="">Seleccioná una labor...</option>
-              {laboresPorTipo.map((l) => (
-                <option key={l.nombre} value={l.nombre}>{l.nombre}</option>
-              ))}
-            </select>
-          )}
-          {(tab === 'insumos' ? productoSeleccionado : laborSeleccionada) && (
-            <button
-              onClick={() => (tab === 'insumos' ? setProductoSeleccionado('') : setLaborSeleccionada(''))}
-              className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-red-500 transition-colors"
-            >
-              <X className="w-3 h-3" /> Limpiar
-            </button>
-          )}
         </div>
 
         {tab === 'insumos' ? (

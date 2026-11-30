@@ -16,7 +16,7 @@ export default async function InsumosLaboresPage() {
   const { data: riasRaw } = await supabase
     .from('remitos_internos')
     .select(`
-      id, lote_id, superficie_afectada, cultivo_descripcion, cultivo_id, campania_id,
+      id, fecha, lote_id, superficie_afectada, cultivo_descripcion, cultivo_id, campania_id,
       lote:lotes(nombre, campo:campos(nombre)),
       cultivo:cultivos(id, cultivo)
     `)
